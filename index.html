@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clasificador de requisitos</title>
+<style>
+:root { color-scheme: light; --tinta: #152932; --fondo: #f0f5f5; --primario: #136373; --borde: #b8cace; }
+* { box-sizing: border-box; }
+body { margin: 0; color: var(--tinta); background: var(--fondo); font-family: system-ui, sans-serif; }
+main { max-width: 52rem; margin: 4rem auto; padding: clamp(1.25rem, 6vw, 3.5rem); background: white; border: 1px solid var(--borde); border-radius: 1rem; }
+h1 { font-family: Georgia, serif; line-height: 1.08; font-size: clamp(2.3rem, 7vw, 3.5rem); margin: 0 0 1rem; }
+p { line-height: 1.55; }
+label { display: block; font-weight: 650; margin: 1.6rem 0 .5rem; }
+textarea { width: 100%; padding: 1rem; min-height: 9rem; font: inherit; border-radius: .5rem; border: 1px solid var(--borde); resize: vertical; color: inherit; }
+:focus-visible { outline: 3px solid #278598; outline-offset: 3px; }
+.acciones { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: 1rem; }
+button { font: inherit; font-weight: 650; border-radius: .55rem; padding: .65rem 1rem; cursor: pointer; border: 1px solid var(--primario); color: white; background: var(--primario); }
+button.secundario { color: var(--primario); background: white; }
+button:disabled { opacity: .6; cursor: wait; }
+#resultado section { border-top: 1px solid var(--borde); margin-top: 1.5rem; padding-top: 1rem; }
+h2 { margin: 0 0 .7rem; }
+.fila { display: grid; grid-template-columns: minmax(7rem, auto) 1fr 4.5rem; gap: .5rem; align-items: center; margin: .6rem 0; }
+progress { width: 100%; accent-color: var(--primario); }
+.fila span:last-child { text-align: right; }
+@media (max-width: 54rem) { main { margin: 1rem; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Clasificador de requisitos</h1>
+<p>Predice si un requisito de software es funcional, de seguridad, de rendimiento o de usabilidad.</p>
+<form id="formulario">
+<label for="requisito">Requisito en inglés</label>
+<textarea id="requisito" maxlength="2000" required name="requisito"></textarea>
+<div class="acciones">
+<button id="clasificar" type="submit">Clasificar</button>
+<button id="ejemplo" type="button" class="secundario">Usar un ejemplo</button>
+</div>
+</form>
+<div id="resultado" aria-live="polite" aria-atomic="true"></div>
+</main>
+<script>
+const formulario = document.querySelector("#formulario");
+const texto = document.querySelector("#requisito");
+const resultado = document.querySelector("#resultado");
+const boton = document.querySelector("#clasificar");
+const formato = new Intl.NumberFormat("es-MX", {style: "percent", maximumFractionDigits: 1});
+
+document.querySelector("#ejemplo").addEventListener("click", () => {
+  texto.value = "The system shall generate the monthly report within three seconds.";
+  texto.focus();
+});
+
+function mostrar(datos) {
+  const seccion = document.createElement("section");
+  const titulo = document.createElement("h2");
+  titulo.textContent = "Predicción: " + datos.categoria;
+  seccion.append(titulo);
+  const nota = document.createElement("p");
+  nota.textContent = "Probabilidades estimadas por el modelo";
+  seccion.append(nota);
+  Object.entries(datos.probabilidades).sort((a, b) => b[1] - a[1]).forEach(([clase, valor]) => {
+    const fila = document.createElement("div");
+    fila.className = "fila";
+    const etiqueta = document.createElement("span");
+    etiqueta.textContent = clase;
+    const barra = document.createElement("progress");
+    barra.max = 1;
+    barra.value = valor;
+    barra.setAttribute("aria-label", clase);
+    const porcentaje = document.createElement("span");
+    porcentaje.textContent = formato.format(valor);
+    fila.append(etiqueta, barra, porcentaje);
+    seccion.append(fila);
+  });
+  resultado.replaceChildren(seccion);
+}
+
+formulario.addEventListener("submit", async evento => {
+  evento.preventDefault();
+  boton.disabled = true;
+  resultado.textContent = "Clasificando…";
+  try {
+    const respuesta = await fetch("/clasificar", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({requisito: texto.value})
+    });
+    const datos = await respuesta.json();
+    if (!respuesta.ok) throw new Error(datos.error);
+    mostrar(datos);
+  } catch (error) {
+    resultado.textContent = error.message || "No se pudo clasificar el requisito.";
+  } finally {
+    boton.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
